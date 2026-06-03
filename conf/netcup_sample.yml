@@ -1,0 +1,84 @@
+# Netcup DNS Manager Configuration Sample
+#
+# To get your API credentials:
+# 1. Login to https://www.customercontrolpanel.de
+# 2. Go to "Master Data" -> "API"
+# 3. Create a new API key and password
+
+accessKey:
+  netcup:
+    api_key: "your-api-key-here"
+    api_password: "your-api-password-here"
+    customer_id: "123456"  # Your customer number
+    debug: false  # Show debug log
+
+# YAML anchors for reusable values
+host: &host "10.0.0.1"
+host_ipv6: &host_ipv6 "2001:db8::1"
+
+dns:
+  - domain: "example.com"
+    ttl: 3600          # zone-wide TTL (Netcup has no per-record TTL). Min 300.
+                       # Omit to leave the existing zone TTL untouched.
+    records:
+      # A Records
+      - rr: "@"  # Root domain
+        type: A
+        value: *host
+      - rr: www
+        type: A
+        value: *host
+      - rr: mail
+        type: A
+        value: *host
+
+      # AAAA Records (IPv6)
+      - rr: "@"
+        type: AAAA
+        value: *host_ipv6
+      - rr: www
+        type: AAAA
+        value: *host_ipv6
+
+      # CNAME Records
+      - rr: blog
+        type: CNAME
+        value: "example.com."
+      - rr: shop
+        type: CNAME
+        value: "shop.external-provider.com."
+
+      # MX Records (Mail)
+      - rr: "@"
+        type: MX
+        value:
+          - value: "mail.example.com."
+            mxpref: 10
+          - value: "mail2.example.com."
+            mxpref: 20
+
+      # TXT Records
+      - rr: "@"
+        type: TXT
+        value:
+          - "v=spf1 mx a ~all"
+          - "google-site-verification=example123"
+      - rr: _dmarc
+        type: TXT
+        value: "v=DMARC1; p=none; rua=mailto:admin@example.com"
+
+      # Wildcard subdomain
+      - rr: "*.dev"
+        type: A
+        value: *host
+
+  # Second domain example
+  - domain: "example.org"
+    ttl: 3600
+    records:
+      - rr: "@"
+        type: A
+        value: "93.184.216.34"
+      - rr: www
+        type: CNAME
+        value: "example.org."
