@@ -6,6 +6,21 @@ import json
 from typing import List, Dict, Any, Optional
 
 
+class NetcupApiError(Exception):
+    """A Netcup API call returned status "error"."""
+
+    # Returned by infoDnsRecords when the zone exists but holds no records at all
+    # (e.g. a freshly registered domain). Not an error for our purposes.
+    ZONE_WITHOUT_RECORDS = 5029
+
+    def __init__(self, action: str, response_data: Dict[str, Any]):
+        self.action = action
+        self.statuscode = response_data.get("statuscode")
+        self.shortmessage = response_data.get("shortmessage", "")
+        self.longmessage = response_data.get("longmessage", "Unknown error")
+        super().__init__(f"API Error: {self.longmessage}")
+
+
 class NetcupDnsOps:
     def __init__(self, api_key: str, api_password: str, customer_id: str, debug: bool = False):
         self.api_url = "https://ccp.netcup.net/run/webservice/servers/endpoint.php?JSON"
@@ -32,7 +47,7 @@ class NetcupDnsOps:
             print(f"Response: {json.dumps(response_data, indent=2)}")
         
         if response_data.get("status") != "success":
-            raise Exception(f"API Error: {response_data.get('longmessage', 'Unknown error')}")
+            raise NetcupApiError(action, response_data)
         
         return response_data.get("responsedata", {})
     
@@ -81,7 +96,13 @@ class NetcupDnsOps:
         try:
             response_data = self._make_request("infoDnsRecords", params)
             return response_data.get("dnsrecords", [])
-        except Exception as e:
+        except NetcupApiError as e:
+            if e.statuscode == NetcupApiError.ZONE_WITHOUT_RECORDS:
+                # Zone exists but is still empty (freshly registered domain).
+                # Only treat it as empty if the zone itself is really there --
+                # otherwise the caller would silently create records nowhere.
+                self.get_dns_zone(domain)
+                return []
             # If session error, try to re-login once
             if "session" in str(e).lower():
                 self.session_id = None
